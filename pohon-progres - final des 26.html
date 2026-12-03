@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pohon Progres</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2f82e0}
+svg{display:block;width:100vw;height:100vh;height:100dvh}
+.sway{animation:sway 7s ease-in-out infinite alternate;transform-origin:400px 510px}
+@keyframes sway{from{transform:rotate(-.7deg)}to{transform:rotate(.7deg)}}
+.cloud{animation:drift linear infinite}
+@keyframes drift{to{transform:translateX(var(--dx))}}
+.star{animation:tw 3s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:.3}to{opacity:1}}
+#info{position:fixed;left:0;right:0;bottom:10px;text-align:center;font:600 14px/1.3 system-ui,"Segoe UI",sans-serif;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.7);pointer-events:none}
+@media (prefers-reduced-motion:reduce){.sway,.cloud,.star{animation:none}}
+</style>
+</head>
+<body>
+<svg id="s" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="info"></div>
+<script>
+/* ===== PENGATURAN =====
+   MULAI  = tanggal hari ini (awal tunas)
+   TARGET = 17 Desember (buah matang jatuh)
+   TAMPIL_INFO = false untuk menyembunyikan teks kecil di bawah
+   Uji coba: buka file dengan ?tanggal=2026-12-10&jam=21 */
+const MULAI=new Date('2026-11-27T00:00:00'),TARGET=new Date('2026-12-17T00:00:00'),TAMPIL_INFO=true;
+
+const P=new URLSearchParams(location.search);
+const $=i=>document.getElementById(i),cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lp=(a,b,t)=>a+(b-a)*t;
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const ramp=(k,x)=>{if(x<=k[0][0])return k[0][1];for(let i=1;i<k.length;i++)if(x<=k[i][0]){const t=(x-k[i-1][0])/(k[i][0]-k[i-1][0]);return k[i][1].map((v,j)=>lp(k[i-1][1][j],v,t))}return k[k.length-1][1]};
+const rgb=a=>'rgb('+a.slice(0,3).map(Math.round)+')';
+
+/* langit: [atas r,g,b, bawah r,g,b, kecerahan dunia, matahari, bulan, bintang] */
+const N=[8,12,40,27,40,90,.4,0,1,1],T=[58,76,140,255,150,100,.78,1,.3,.3],D=[47,130,224,170,215,250,1,1,0,0];
+const SKY=[[0,N],[5,N],[6.2,T],[7.7,D],[16.5,D],[17.8,T],[19.3,N],[24,N]];
+const FC=[[.72,[110,170,60]],[.82,[160,190,50]],[.87,[238,160,30]],[.92,[214,34,34]],[1,[200,24,28]]];
+const FR=[[-125,-35],[-85,-5],[-40,-62],[12,-18],[58,-72],[98,-8],[132,-44],[-8,-108],[-62,-96]];
+const ST=[[.12,'Tunas'],[.35,'Bibit'],[.6,'Pohon muda'],[.72,'Pohon besar berbunga'],[.9,'Buah tumbuh'],[.935,'Buah memerah'],[.999,'Buah matang berjatuhan'],[2,'Buah matang sudah jatuh']];
+
+const hill=(vx,vw,b,a1,f1,p1,a2,f2)=>{let d=`M${vx-20},640`;for(let x=vx-20;x<=vx+vw+20;x+=24)d+=`L${x},${(b+a1*Math.sin(x*f1+p1)+a2*Math.sin(x*f2)).toFixed(1)}`;return d+`L${vx+vw+20},640Z`};
+
+function fruit(x,y,r,c,rot){
+  const dk=rgb(c.map(v=>v*.7));
+  return `<g transform="translate(${x} ${y}) rotate(${rot})"><path d="M0,${-r*.8}q${r*.1},${-r*.5} ${r*.4},${-r*.85}" stroke="#5b3a1e" stroke-width="2" fill="none" stroke-linecap="round"/><ellipse cx="${r*.6}" cy="${-r*1.2}" rx="${r*.5}" ry="${r*.2}" fill="#3f9b3a" transform="rotate(-25 ${r*.6} ${-r*1.2})"/><circle r="${r}" fill="${dk}"/><circle cx="${-r*.1}" cy="${-r*.1}" r="${r*.88}" fill="${rgb(c)}"/><ellipse cx="${-r*.38}" cy="${-r*.42}" rx="${r*.24}" ry="${r*.14}" fill="#fff" opacity=".55" transform="rotate(-35 ${-r*.38} ${-r*.42})"/></g>`;
+}
+
+function render(){
+  const W=innerWidth,Hh=innerHeight,sc=Math.min(W/620,Hh/560),vw=W/sc,vh=Hh/sc,vx=400-vw/2,vy=600-vh;
+  $('s').setAttribute('viewBox',`${vx} ${vy} ${vw} ${vh}`);
+
+  let d=new Date();const tg=P.get('tanggal');
+  if(tg){const x=new Date(tg+'T00:00:00');if(!isNaN(x)){x.setHours(d.getHours(),d.getMinutes());d=x}}
+  const h=P.has('jam')?+P.get('jam'):d.getHours()+d.getMinutes()/60;
+  const tot=Math.round((TARGET-MULAI)/864e5),p=cl((d-MULAI)/(TARGET-MULAI));
+  const S=ramp(SKY,h);
+
+  /* bintang, matahari, bulan, awan */
+  let st='';const R2=rng(3);
+  for(let i=0;i<80;i++)st+=`<circle class="star" cx="${vx+R2()*vw}" cy="${vy+R2()*Math.min(vh*.8,400)}" r="${.6+R2()*1.2}" fill="#fff" style="animation-delay:-${(R2()*3).toFixed(2)}s"/>`;
+  const t=cl((h-6)/12),k=Math.sin(Math.PI*t),sx=vx+vw*(.1+.8*t),sy=480-(480-(vy+45))*k;
+  const n=cl(h>=18?(h-18)/12:(h+6)/12),mx=vx+vw*(.1+.8*n),my=480-(480-(vy+45))*Math.sin(Math.PI*n);
+  const nf=1-cl((S[6]-.4)/.6),cc=rgb([lp(255,75,nf),lp(255,90,nf),lp(255,135,nf)]);
+  let cd='';const ph=Date.now()/1000;
+  [[70,.9,170],[140,1.3,230],[200,.7,200]].forEach(([dy,s,du],i)=>{
+    cd+=`<g class="cloud" style="--dx:${vw+500}px;animation-duration:${du}s;animation-delay:-${((ph+i*67)%du).toFixed(1)}s"><g transform="translate(${vx-250+i*30} ${vy+dy}) scale(${s})"><ellipse rx="46" ry="15" cy="6"/><circle cx="-16" cy="-6" r="19"/><circle cx="8" cy="-14" r="24"/><circle cx="32" cy="-4" r="16"/></g></g>`});
+
+  /* pohon */
+  const G=510,cx=400,u=cl(p/.7),H=8+212*Math.pow(u,1.2),w=3+30*Math.pow(u,1.2),sz=Math.pow(u,.85),ty=G-H;
+  const wcol=rgb(ramp([[.03,[96,170,60]],[.3,[110,78,45]],[1,[98,66,38]]],u));
+  const wb=w*.75,wt=w*.38;
+  const trunk=`M${cx-wb*1.35},${G+3}Q${cx-wb*.9},${G-H*.12} ${cx-wb*.8+3},${G-H*.3}Q${cx-wt-6},${G-H*.7} ${cx-wt},${ty}L${cx+wt},${ty}Q${cx+wt+6},${G-H*.7} ${cx+wb*.8-3},${G-H*.3}Q${cx+wb*.9},${G-H*.12} ${cx+wb*1.35},${G+3}Z`;
+  const shade=`M${cx+wb*.1},${G}L${cx+wb*1.35},${G+3}Q${cx+wb*.9},${G-H*.12} ${cx+wb*.8-3},${G-H*.3}Q${cx+wt+6},${G-H*.7} ${cx+wt},${ty}L${cx+wt*.1},${ty}Z`;
+
+  let br='';
+  [[.5,-1,.9,.34],[.55,1,1,.36],[.68,-1,.8,.5],[.72,1,.85,.5],[.85,-1,.6,.6],[.88,1,.62,.62]].forEach(([f,di,ls,th])=>{
+    const g=cl((u-th)/.3),L=95*ls*sz*g;if(L<2)return;
+    const a=(60-f*30)*Math.PI/180,x0=cx,y0=G-H*f,x1=x0+di*L*Math.sin(a),y1=y0-L*Math.cos(a);
+    br+=`<path d="M${x0},${y0}Q${x0+di*L*.15},${y0-L*.55} ${x1},${y1}" stroke="${wcol}" stroke-width="${Math.max(2,w*.3*g)}" fill="none" stroke-linecap="round"/>`});
+
+  let leaf='';
+  if(u<.3){const L=7+26*u/.3,o=cl((.3-u)/.1);
+    for(const s of[-1,1]){const lx=cx+s*L*.85,ly=ty-L*.35;leaf+=`<ellipse cx="${lx}" cy="${ly}" rx="${L}" ry="${L*.45}" fill="#6cc04a" opacity="${o}" transform="rotate(${-s*28} ${lx} ${ly})"/>`}}
+
+  const Rb=rng(11),bl=[];
+  for(let i=0;i<36;i++){const a=Rb()*6.283,dd=Math.sqrt(Rb());bl.push({x:Math.cos(a)*dd*165,y:-55+Math.sin(a)*dd*105,r:34+Rb()*24+(1-dd)*12,t:.08+dd*.6})}
+  bl.sort((a,b)=>a.y-b.y);
+  let f1='',f2='',f3='';
+  bl.forEach(b=>{const g=cl((u-b.t)/.2);if(g<=0)return;const x=cx+b.x*sz,y=ty+b.y*sz,r=b.r*sz*g;
+    f1+=`<circle cx="${x}" cy="${y}" r="${r}"/>`;f2+=`<circle cx="${x-r*.12}" cy="${y-r*.15}" r="${r*.82}"/>`;f3+=`<circle cx="${x-r*.28}" cy="${y-r*.36}" r="${r*.42}"/>`});
+
+  const fl=cl((p-.55)/.06)*cl((.76-p)/.06);let fw='';
+  if(fl>0)FR.forEach(f=>[[-10,6],[12,-8],[4,14]].forEach(o=>{const x=cx+(f[0]+o[0])*sz,y=ty+(f[1]+o[1])*sz;fw+=`<circle cx="${x}" cy="${y}" r="4.5" fill="#fff"/><circle cx="${x}" cy="${y}" r="1.8" fill="#ffb347"/>`}));
+
+  const Rf=rng(5);let fh='',fd='';
+  FR.forEach((f,i)=>{
+    const ly=520+Rf()*55,lx=cx+f[0]+(Rf()-.5)*70,rt=(Rf()-.5)*120;
+    const r=12.5*Math.pow(cl((p-.72)/.12),.6);if(r<.6)return;
+    const col=ramp(FC,p),x0=cx+f[0],y0=ty+f[1],tt=cl((p-(.935+i*.005))/.025);
+    if(tt<=0){fh+=fruit(x0,y0,r,col,0);return}
+    const fx=lp(x0,lx,tt);
+    fd+=`<ellipse cx="${fx}" cy="${ly+r*.8}" rx="${r}" ry="${r*.3}" fill="#000" opacity="${.22*tt}"/>`+fruit(fx,lp(y0,ly,tt*tt),r,col,rt*tt)});
+
+  let gr='';const R9=rng(9);
+  for(let x=vx-10;x<vx+vw;x+=14+R9()*22){const y=512+R9()*84,s=.7+R9()*.6;
+    gr+=`<path d="M${x},${y}q-2,${-9*s} ${-6*s},${-13*s}M${x},${y}q0,${-11*s} 1,${-16*s}M${x},${y}q2,${-9*s} ${6*s},${-12*s}" stroke="${R9()>.5?'#2f7a25':'#6cc04a'}" stroke-width="2" fill="none" stroke-linecap="round"/>`}
+
+  $('s').innerHTML=`<defs>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="${vy}" x2="0" y2="490"><stop offset="0" stop-color="${rgb(S)}"/><stop offset="1" stop-color="${rgb(S.slice(3))}"/></linearGradient>
+<linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cbc40"/><stop offset="1" stop-color="#2f8a2a"/></linearGradient>
+<radialGradient id="sg"><stop offset="0" stop-color="#fff2a8" stop-opacity=".9"/><stop offset="1" stop-color="#fff2a8" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="${vx-2}" y="${vy-2}" width="${vw+4}" height="${vh+4}" fill="url(#g)"/>
+<g opacity="${S[9]}">${st}</g>
+<g opacity="${S[7]}"><circle cx="${sx}" cy="${sy}" r="80" fill="url(#sg)"/><circle cx="${sx}" cy="${sy}" r="27" fill="${rgb([255,lp(140,230,k),lp(70,100,k)])}"/></g>
+<g opacity="${S[8]}"><circle cx="${mx}" cy="${my}" r="50" fill="#dfe8ff" opacity=".13"/><circle cx="${mx}" cy="${my}" r="23" fill="#f3f1de"/><circle cx="${mx-7}" cy="${my-5}" r="4" fill="#d6d3b8"/><circle cx="${mx+7}" cy="${my+4}" r="5" fill="#d6d3b8"/><circle cx="${mx-2}" cy="${my+10}" r="3" fill="#d6d3b8"/></g>
+<g fill="${cc}" opacity="${lp(.55,.95,1-nf)}">${cd}</g>
+<g style="filter:brightness(${S[6]})">
+<path d="${hill(vx,vw,455,18,.006,1,10,.017)}" fill="#86c96b"/>
+<path d="${hill(vx,vw,478,12,.009,3,6,.021)}" fill="#5fb348"/>
+<path d="${hill(vx,vw,500,4,.012,1.2,2,.03)}" fill="url(#gr)"/>
+<ellipse cx="${cx}" cy="${G+3}" rx="${20+150*sz}" ry="${8+16*sz}" fill="#2a3b18" opacity=".28"/>
+<path d="${trunk}" fill="${wcol}"/>${u>.2?`<path d="${shade}" fill="#000" opacity=".18"/>`:''}
+${br}${leaf}
+<g class="sway" style="animation-delay:-${(ph%14).toFixed(1)}s">
+<g fill="#2e7d32">${f1}</g><g fill="#4caf3f">${f2}</g><g fill="#8ad65c" opacity=".85">${f3}</g>
+${fw}${fh}
+</g>
+${gr}${fd}
+</g>`;
+
+  const day=Math.min(tot,Math.floor(p*tot)+1);
+  $('info').textContent=TAMPIL_INFO?`Hari ${day} dari ${tot} · ${Math.round(p*100)}% · ${ST.find(s=>p<s[0])[1]}`:'';
+}
+render();
+addEventListener('resize',render);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+setInterval(render,60000);
+</script>
+</body>
+</html>
